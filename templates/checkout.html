@@ -5,51 +5,75 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body { background: #f5f7fa; }
-        .card { border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        :root { --saffron:#e8730c; --maroon:#7a1f1f; --gold:#d9a441; --green:#157347; --cream:#fff8ef; }
+        body { background: var(--cream); padding-bottom: 40px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; color:#2d2d2d; }
+        .hero {
+            background: linear-gradient(135deg, var(--maroon) 0%, #a23a12 55%, var(--saffron) 100%);
+            color: #fff; text-align: center; padding: 26px 16px 38px;
+            border-radius: 0 0 28px 28px; box-shadow: 0 6px 18px rgba(122,31,31,.3);
+        }
+        .hero .om { font-size: 34px; line-height: 1; color: var(--gold); }
+        .hero h1 { font-size: 22px; font-weight: 700; margin: 6px 0 2px; letter-spacing: .3px; }
+        .hero p { margin: 0; font-size: 14px; opacity: .92; }
+        .hero .line { width: 70px; height: 3px; background: var(--gold); border-radius: 3px; margin: 10px auto 0; }
+        .wrap { max-width: 500px; margin: -22px auto 0; padding: 0 12px; position: relative; z-index: 2; }
+        .card { border: 0; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+        .sec-title { display:flex; align-items:center; gap:8px; font-weight:700; color: var(--maroon); font-size:16px; margin-bottom:8px; }
+        .sec-title .num { width:24px; height:24px; border-radius:50%; background: var(--saffron); color:#fff; font-size:13px; display:inline-flex; align-items:center; justify-content:center; }
+        .sum-table td { padding: 8px 4px; border-color:#f0e2cc; font-size:14px; }
+        .sum-total td { font-weight:700; font-size:18px; color: var(--maroon); border-top: 2px solid #f0e2cc; }
+        .who { background:#fff4e3; border-radius:10px; padding:8px 12px; font-size:13px; color:#5a3b12; margin-top:10px; }
+        .btn-success { background: linear-gradient(135deg, var(--saffron), #c85a00); border: 0; border-radius: 12px; font-size: 18px; font-weight: 600; box-shadow: 0 4px 10px rgba(200,90,0,.35); }
+        .btn-success:disabled { background:#cfc7bd; box-shadow:none; }
         .pay-opt {
             display: flex; gap: 12px; align-items: center; cursor: pointer;
-            background: #fff; border: 2px solid #cfd8e3; border-radius: 12px; padding: 14px;
+            background: #fffdf9; border: 2px solid #f0e2cc; border-radius: 12px; padding: 14px;
         }
         .pay-opt .radio {
-            width: 24px; height: 24px; border-radius: 50%; border: 2px solid #9bb5cc; flex: none;
+            width: 24px; height: 24px; border-radius: 50%; border: 2px solid #d9c4a3; flex: none;
             display: inline-flex; align-items: center; justify-content: center; font-size: 15px; color: #fff;
         }
-        .pay-opt.active { border-color: #157347; background: #d1f0dc; box-shadow: 0 0 0 3px rgba(21,115,71,.2); }
-        .pay-opt.active .radio { background: #157347; border-color: #157347; }
+        .pay-opt.active { border-color: var(--green); background: #e3f5e9; box-shadow: 0 0 0 3px rgba(21,115,71,.2); }
+        .pay-opt.active .radio { background: var(--green); border-color: var(--green); }
         .pay-opt.active .radio::after { content: "\2713"; font-weight: 700; }
         .only-mobile { display: block; }
         .only-desktop { display: none; }
         @media (min-width: 768px) { .only-mobile { display: none; } .only-desktop { display: block; } }
         .pay-opt.disabled { opacity: .55; cursor: not-allowed; background: #f1f3f5; }
+        .secure { font-size:12px; color:#6b6b6b; text-align:center; margin-top:8px; }
     </style>
 </head>
 <body>
 
-<div class="container mt-4 mb-5" style="max-width: 500px;">
+<div class="hero">
+    <div class="om">&#2384;</div>
+    <h1>{{ temple_name }}</h1>
+    <p>Order Summary &amp; Payment</p>
+    <div class="line"></div>
+</div>
 
-    <h4 class="text-center mb-3">🛕 {{ temple_name }}</h4>
+<div class="wrap">
 
     <div class="card p-3 mb-3">
-        <h6>Order Summary</h6>
-        <table class="table table-sm mb-0">
+        <div class="sec-title"><span class="num">1</span> Order Summary</div>
+        <table class="table table-sm sum-table mb-0">
             {% for it in items %}
             <tr>
                 <td>{{ it.name }}</td>
                 <td class="text-end">₹{{ "%.0f"|format(it.amount) }}</td>
             </tr>
             {% endfor %}
-            <tr class="fw-bold border-top">
+            <tr class="sum-total">
                 <td>Total</td>
                 <td class="text-end">₹{{ "%.0f"|format(total) }}</td>
             </tr>
         </table>
-        <p class="text-muted mb-0 mt-2" style="font-size: 13px;">{{ name }} · {{ phone }}</p>
+        <div class="who">&#128100; {{ name }} &middot; &#128222; {{ phone }}</div>
     </div>
 
     {% set gp_direct = use_gateway and gateway_kind == 'getepay' %}
     {% if not gp_direct %}
-    <h6 class="mb-2">Choose payment method</h6>
+    <div class="sec-title"><span class="num">2</span> Choose payment method</div>
 
     <div class="pay-opt mb-2" id="opt-upi" onclick="choose('{{ 'online' if use_gateway else ('upi' if allow_manual else 'none') }}', 'upi')">
         <span class="radio"></span>
