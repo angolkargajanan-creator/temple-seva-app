@@ -5,65 +5,80 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body { background: #f5f7fa; padding-bottom: 70px; }
-        .card { border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
-        .btn-custom { border-radius: 10px; font-size: 18px; }
-        #totalBar {
-            position: sticky; bottom: 0; background: white; padding: 12px;
-            border-top: 1px solid #ddd; border-radius: 0 0 15px 15px;
+        :root { --saffron:#e8730c; --maroon:#7a1f1f; --gold:#d9a441; --green:#157347; --cream:#fff8ef; }
+        body { background: var(--cream); padding-bottom: 80px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; color:#2d2d2d; }
+        .hero {
+            background: linear-gradient(135deg, var(--maroon) 0%, #a23a12 55%, var(--saffron) 100%);
+            color: #fff; text-align: center; padding: 26px 16px 38px;
+            border-radius: 0 0 28px 28px; box-shadow: 0 6px 18px rgba(122,31,31,.3);
         }
-        .breakdown-box {
-            background: #f9f9f9; border-radius: 8px; padding: 10px 14px; margin-top: 10px;
-            font-size: 13px; color: #444;
-        }
+        .hero .om { font-size: 34px; line-height: 1; color: var(--gold); }
+        .hero h1 { font-size: 22px; font-weight: 700; margin: 6px 0 2px; letter-spacing: .3px; }
+        .hero p { margin: 0; font-size: 14px; opacity: .92; }
+        .hero .line { width: 70px; height: 3px; background: var(--gold); border-radius: 3px; margin: 10px auto 0; }
+        .wrap { max-width: 500px; margin: -22px auto 0; padding: 0 12px; position: relative; z-index: 2; }
+        .card { border: 0; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+        .sec-title { display:flex; align-items:center; gap:8px; font-weight:700; color: var(--maroon); font-size:16px; margin-bottom:8px; }
+        .sec-title .num { width:24px; height:24px; border-radius:50%; background: var(--saffron); color:#fff; font-size:13px; display:inline-flex; align-items:center; justify-content:center; }
+        .req { color:#d00; font-weight:700; margin-left:2px; }
+        .form-label { font-size: 13px; font-weight: 600; margin-bottom: 3px; color:#444; }
+        .form-control { border-radius: 10px; padding: 10px 12px; border:1px solid #e0d4c3; }
+        .form-control:focus { border-color: var(--saffron); box-shadow: 0 0 0 3px rgba(232,115,12,.18); }
+        .btn-custom { border-radius: 12px; font-size: 18px; font-weight: 600; padding: 12px; background: linear-gradient(135deg, var(--saffron), #c85a00); border: 0; color:#fff; box-shadow: 0 4px 10px rgba(200,90,0,.35); }
+        .btn-custom:disabled { background:#cfc7bd; box-shadow:none; color:#fff; }
+        .total-row { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:18px; color: var(--maroon); }
+        .breakdown-box { background: #fff4e3; border-radius: 10px; padding: 10px 14px; margin-top: 10px; font-size: 13px; color: #5a3b12; }
         .breakdown-box ul { margin: 4px 0 0 0; padding-left: 18px; }
         .combo-card {
-            border: 1px solid #d0e8ff; background: #f4faff; border-radius: 10px;
-            padding: 12px 15px; margin-bottom: 10px; cursor: pointer;
+            position: relative; padding: 12px 14px 12px 54px; margin-bottom: 10px; cursor: pointer;
+            background:#fffdf9; border: 2px solid #f0e2cc; border-radius: 12px; transition: all .15s;
         }
-        .combo-card { position: relative; padding-left: 52px; border-width: 2px; transition: all .15s; }
-        .combo-card:not(.selected) .tick { color: transparent; }
+        .combo-card:active { transform: scale(.99); }
         .combo-card .tick {
             position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
             width: 28px; height: 28px; border-radius: 50%;
-            border: 2px solid #9bb5cc; background: #fff; color: #fff;
+            border: 2px solid #d9c4a3; background: #fff; color: #fff;
             display: flex; align-items: center; justify-content: center;
             font-size: 18px; font-weight: 700; line-height: 1;
         }
-        .combo-card.selected {
-            border-color: #157347; background: #d1f0dc;
-            box-shadow: 0 0 0 3px rgba(21,115,71,.25);
-        }
-        .combo-card.selected .tick { background: #157347; border-color: #157347; }
+        .combo-card:not(.selected) .tick { color: transparent; }
+        .combo-card.selected { border-color: var(--green); background: #e3f5e9; box-shadow: 0 0 0 3px rgba(21,115,71,.2); }
+        .combo-card.selected .tick { background: var(--green); border-color: var(--green); }
         .combo-card.selected strong { color: #0b4d2c; }
-        .combo-card .sel-label { display:none; color:#157347; font-size:12px; font-weight:700; }
+        .combo-card .price { font-weight:700; color: var(--maroon); white-space:nowrap; margin-left:10px; }
+        .combo-card .sel-label { display:none; color:var(--green); font-size:12px; font-weight:700; }
         .combo-card.selected .sel-label { display:block; }
-        #sevaSearch { position: sticky; top: 0; z-index: 5; }
         .search-wrap { position: sticky; top: 0; z-index: 5; background: #fff; padding: 6px 0 8px; }
         #noMatch { display:none; }
         #floatBar {
             position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: none;
-            background: #157347; color: #fff; padding: 10px 16px; cursor: pointer;
-            box-shadow: 0 -3px 12px rgba(0,0,0,.2);
+            background: linear-gradient(135deg, var(--green), #0f5c39); color: #fff; padding: 12px 16px; cursor: pointer;
+            box-shadow: 0 -3px 12px rgba(0,0,0,.25);
         }
         #floatBar .in { max-width: 500px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+        .foot { font-size:12px; text-align:center; margin-top:16px; color:#777; }
+        .foot a { color: var(--maroon); text-decoration:none; }
+        .secure { font-size:12px; color:#6b6b6b; text-align:center; margin-top:8px; }
     </style>
 </head>
 <body>
 
-<div class="container mt-4 mb-5" style="max-width: 500px;">
+<div class="hero">
+    <div class="om">&#2384;</div>
+    <h1>{{ temple_name }}</h1>
+    <p>Online Seva Booking &amp; Donation</p>
+    <div class="line"></div>
+</div>
 
-    <h2 class="mb-1 text-center">🛕 {{ temple_name }}</h2>
-    <p class="text-center text-muted mb-4">Select the seva(s) you wish to book</p>
-
+<div class="wrap">
     <form action="/checkout" method="POST" id="bookingForm">
         <input type="hidden" name="temple_id" value="{{ temple_id }}">
 
         <div class="card p-3 mb-3">
-            <h6 class="mb-1">🕉️ Sevas</h6>
+            <div class="sec-title"><span class="num">1</span> Select Seva(s) <span class="req">*</span></div>
             {% if templates|length > 5 %}
             <div class="search-wrap">
-                <input type="search" id="sevaSearch" class="form-control" placeholder="🔍 Search seva (type in English or Marathi)" autocomplete="off">
+                <input type="search" id="sevaSearch" class="form-control" placeholder="🔍 Search seva (English / Marathi)" autocomplete="off">
                 <div class="text-muted mt-1" style="font-size:12px;" id="countInfo">{{ templates|length }} sevas · tap to select</div>
             </div>
             {% endif %}
@@ -73,7 +88,7 @@
                 <span class="tick">&#10003;</span>
                 <div class="d-flex justify-content-between">
                     <strong>{{ t.name }}</strong>
-                    <span class="fw-bold">₹{{ "%.0f"|format(t.total) }}</span>
+                    <span class="price">₹{{ "%.0f"|format(t.total) }}</span>
                 </div>
                 <div class="sel-label">&#10003; Selected</div>
                 <div class="text-muted" style="font-size:12px;">
@@ -89,7 +104,7 @@
         </div>
 
         <div class="card p-3 mb-3">
-            <div id="totalBar" class="d-flex justify-content-between fw-bold">
+            <div id="totalBar" class="total-row">
                 <span>Total</span>
                 <span id="totalAmount">₹0</span>
             </div>
@@ -100,23 +115,35 @@
         </div>
 
         <div class="card p-3">
-            <input type="text" name="name" class="form-control mb-2" placeholder="Devotee Name" required>
-            <input type="tel" name="phone" class="form-control mb-2" placeholder="Phone Number"
-                   pattern="[0-9]{10}" title="10 digit phone number" required>
-            <input type="email" name="email" class="form-control mb-2" placeholder="Email ID (optional)" maxlength="120">
-            <textarea name="remarks" class="form-control mb-2" placeholder="Remarks / Gotra / Nakshatra (optional)" rows="2"></textarea>
+            <div class="sec-title"><span class="num">2</span> Devotee Details</div>
+            <p class="text-muted" style="font-size:12px;margin-top:-4px;"><span class="req" style="margin:0;">*</span> marked fields are mandatory</p>
 
-            <button type="submit" class="btn btn-success w-100 mt-2 btn-custom" id="payBtn" disabled>
-                💳 Continue to Payment
+            <label class="form-label" for="f_name">Devotee Name <span class="req">*</span></label>
+            <input type="text" id="f_name" name="name" class="form-control mb-3" placeholder="Full name" required>
+
+            <label class="form-label" for="f_phone">Phone Number <span class="req">*</span></label>
+            <input type="tel" id="f_phone" name="phone" class="form-control mb-3" placeholder="10 digit mobile number"
+                   pattern="[0-9]{10}" title="10 digit phone number" inputmode="numeric" maxlength="10" required>
+
+            <label class="form-label" for="f_email">Email ID <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="email" id="f_email" name="email" class="form-control mb-3" placeholder="For a copy of your receipt" maxlength="120">
+
+            <label class="form-label" for="f_remarks">Gotra / Nakshatra / Remarks <span class="text-muted fw-normal">(optional)</span></label>
+            <textarea id="f_remarks" name="remarks" class="form-control mb-3" placeholder="Any details for the seva" rows="2"></textarea>
+
+            <button type="submit" class="btn btn-custom w-100 mt-1" id="payBtn" disabled>
+                Continue to Payment &rarr;
             </button>
+            <div class="secure">&#128274; Secure payment &middot; Receipt issued after payment</div>
         </div>
     </form>
-<div id="floatBar" onclick="document.getElementById('bookingForm').querySelector('input[name=name]').scrollIntoView({behavior:'smooth',block:'center'});">
-    <div class="in"><span id="floatCount">0 selected</span><span id="floatTotal">₹0 &nbsp;Continue ▾</span></div>
-</div>
-<p class="text-center mt-3" style="font-size:12px;">
-    <a href="/about">About Us</a> | <a href="/terms">Terms &amp; Conditions</a> | <a href="/privacy">Privacy Policy</a> | <a href="/contact">Contact Us</a>
-</p>
+
+    <div id="floatBar" onclick="document.getElementById('f_name').scrollIntoView({behavior:'smooth',block:'center'});">
+        <div class="in"><span id="floatCount">0 selected</span><span id="floatTotal">₹0 &nbsp;Continue ▾</span></div>
+    </div>
+    <p class="foot">
+        <a href="/about">About Us</a> | <a href="/terms">Terms &amp; Conditions</a> | <a href="/privacy">Privacy Policy</a> | <a href="/contact">Contact Us</a>
+    </p>
 </div>
 
 <script>
