@@ -80,8 +80,6 @@
 
     {% if use_gateway and gateway_kind == 'getepay' %}
     <div class="card p-4 text-center pay-panel" id="panel-online" style="display:block;">
-        <h6 class="mb-2">Pay online</h6>
-        <p>You will be taken to the secure payment page, where you choose UPI, card or net banking.</p>
         <form action="/getepay/start" method="POST" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').innerText='Please wait...';">
             <input type="hidden" name="cart_json" value="{{ cart_json }}">
                 <input type="hidden" name="cart_sig" value="{{ cart_sig }}">
