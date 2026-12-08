@@ -39,6 +39,8 @@ except OSError as e:
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+from urllib.parse import urlparse
 
 app = Flask(__name__)
 # Without this, Flask trusts only the raw connection it sees, which behind a
@@ -48,6 +50,54 @@ app = Flask(__name__)
 # proxies set, so the QR code always encodes the real public URL.
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
+if app.secret_key == "dev-secret-change-me":
+    print("WARNING: SECRET_KEY is not set - set it in /etc/temple.env", flush=True)
+
+# Safer session cookies: not readable by scripts, sent only over HTTPS,
+# and not sent on cross-site requests; login expires after 8 hours.
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=os.environ.get("INSECURE_COOKIES") != "1",
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+)
+
+
+@app.before_request
+def _security_before():
+    session.permanent = True
+    # Reject form posts that come from another website (forged requests).
+    # The bank's payment return is the one legitimate cross-site POST.
+    if request.method == 'POST' and not (request.endpoint or '').startswith('getepay_return'):
+        src = request.headers.get('Origin') or request.headers.get('Referer')
+        if src:
+            host = urlparse(src).netloc
+            if host and host != request.host:
+                return "Request blocked", 403
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    resp.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    resp.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+    if request.endpoint and request.endpoint != 'static':
+        resp.headers.setdefault('Cache-Control', 'no-store')
+    return resp
+
+
+def hash_pw(p):
+    return generate_password_hash(p)
+
+
+def pw_ok(stored, given):
+    """Check a password; old plain-text ones still match once and are upgraded at login."""
+    stored = stored or ''
+    if stored.startswith(('scrypt:', 'pbkdf2:')):
+        return check_password_hash(stored, given)
+    return hmac.compare_digest(stored.encode(), given.encode())
 
 DB = 'donations.db'
 
@@ -663,7 +713,7 @@ def register():
             c.execute("""
                 INSERT INTO temples (name, username, password, upi_id, expiry_date)
                 VALUES (?, ?, ?, ?, ?)
-            """, (name, username, password, upi_id, expiry_date))
+            """, (name, username, hash_pw(password), upi_id, expiry_date))
             conn.commit()
         except Exception:
             conn.close()
@@ -693,30 +743,36 @@ def login():
         conn = get_conn()
         c = conn.cursor()
 
-        c.execute("SELECT * FROM temples WHERE username=? AND password=?", (username, password))
+        c.execute("SELECT * FROM temples WHERE username=?", (username,))
         owner = c.fetchone()
-        if owner:
+        if owner and pw_ok(owner['password'], password):
+            if not (owner['password'] or '').startswith(('scrypt:', 'pbkdf2:')):
+                c.execute("UPDATE temples SET password=? WHERE id=?", (hash_pw(password), owner['id']))
+                conn.commit()
             clear_failed_logins(username)
+            session.clear()
             session['temple_id'] = owner['id']
             session['role'] = 'admin'
             session['staff_username'] = owner['username']
             conn.close()
             return redirect('/dashboard')
 
-        c.execute("""
-            SELECT * FROM temple_users WHERE username=? AND password=? AND active=1
-        """, (username, password))
+        c.execute("SELECT * FROM temple_users WHERE username=? AND active=1", (username,))
         staff = c.fetchone()
-        conn.close()
-
-        if staff:
+        if staff and pw_ok(staff['password'], password):
+            if not (staff['password'] or '').startswith(('scrypt:', 'pbkdf2:')):
+                c.execute("UPDATE temple_users SET password=? WHERE id=?", (hash_pw(password), staff['id']))
+                conn.commit()
+            conn.close()
             clear_failed_logins(username)
+            session.clear()
             session['temple_id'] = staff['temple_id']
             session['role'] = staff['role']
             session['staff_username'] = staff['username']
             if staff['role'] == 'printing_user':
                 return redirect('/counter')
             return redirect('/dashboard')
+        conn.close()
 
         record_failed_login(username)
         time.sleep(1)
@@ -1010,7 +1066,7 @@ def manage_users():
                 c.execute("""
                     INSERT INTO temple_users (temple_id, username, password, role, active, created_at)
                     VALUES (?, ?, ?, ?, 1, ?)
-                """, (temple_id, username, password, role, created_at))
+                """, (temple_id, username, hash_pw(password), role, created_at))
                 conn.commit()
             except sqlite3.IntegrityError:
                 error = "That username is already taken. Choose a different one."
@@ -1026,7 +1082,7 @@ def manage_users():
                 c.execute("""
                     UPDATE temple_users SET role=?, active=?, password=?
                     WHERE id=? AND temple_id=?
-                """, (role, active, new_password, user_id, temple_id))
+                """, (role, active, hash_pw(new_password), user_id, temple_id))
             else:
                 c.execute("""
                     UPDATE temple_users SET role=?, active=?
