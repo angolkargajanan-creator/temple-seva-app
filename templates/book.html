@@ -50,6 +50,11 @@
         .combo-card .price { font-weight:700; color: var(--maroon); white-space:nowrap; margin-left:10px; }
         .combo-card .sel-label { display:none; color:var(--green); font-size:12px; font-weight:700; }
         .combo-card.selected .sel-label { display:block; }
+        .tabs { display:flex; background:#f3e6d0; border-radius:12px; padding:4px; margin-bottom:10px; }
+        .tabs button { flex:1; border:0; background:transparent; padding:9px 6px; border-radius:9px; font-weight:700; color:#7a1f1f; font-size:14px; }
+        .tabs button.on { background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.15); color:#c85a00; }
+        .tabs small { display:block; font-weight:400; font-size:11px; color:#777; }
+        .combo-card.value .vamt { font-size:20px; font-weight:800; color: var(--maroon); }
         .search-wrap { position: sticky; top: 0; z-index: 5; background: #fff; padding: 6px 0 8px; }
         #noMatch { display:none; }
         #floatBar {
@@ -82,6 +87,14 @@
 
         <div class="card p-3 mb-3">
             <div class="sec-title"><span class="num">1</span> Select Seva(s) <span class="req">*</span></div>
+            {% set n_value = templates|selectattr('kind','equalto','value')|list|length %}
+            {% set n_seva = templates|selectattr('kind','equalto','seva')|list|length %}
+            {% if n_value and n_seva %}
+            <div class="tabs" id="kindTabs">
+                <button type="button" class="on" data-kind="seva" onclick="setTab('seva')">🪔 Seva List<small>Individual sevas</small></button>
+                <button type="button" data-kind="value" onclick="setTab('value')">🙏 Seva List<small>Sevas combined, by amount</small></button>
+            </div>
+            {% endif %}
             {% if templates|length > 5 %}
             <div class="search-wrap">
                 <input type="search" id="sevaSearch" class="form-control" placeholder="🔍 Search seva (English / Marathi)" autocomplete="off">
@@ -89,17 +102,23 @@
             </div>
             {% endif %}
             {% for t in templates %}
-            <div class="combo-card" onclick="toggleTemplate(this, {{ t.id }})">
+            <div class="combo-card {{ t.kind }}" data-kind="{{ t.kind }}" onclick="toggleTemplate(this, {{ t.id }})">
                 <input type="checkbox" name="templates" value="{{ t.id }}" style="display:none;">
                 <span class="tick">&#10003;</span>
                 <div class="d-flex justify-content-between">
+                    {% if t.kind == 'value' %}
+                    <strong class="vamt">₹{{ "%.0f"|format(t.total) }} <span style="font-size:13px;font-weight:600;">Seva List</span></strong>
+                    {% else %}
                     <strong>{{ t.name }}</strong>
                     <span class="price">₹{{ "%.0f"|format(t.total) }}</span>
+                    {% endif %}
                 </div>
                 <div class="sel-label">&#10003; Selected</div>
+                {% if t.kind == 'value' or (t.seva_items|length == 1 and t.seva_items[0].name != t.name) %}
                 <div class="text-muted" style="font-size:12px;">
-                    Includes: {% for item in t.seva_items %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+                    Includes: {% for item in t.seva_items %}{{ item.name }} (₹{{ "%.0f"|format(item.amount) }}){% if not loop.last %}, {% endif %}{% endfor %}
                 </div>
+                {% endif %}
             </div>
             {% endfor %}
 
@@ -191,18 +210,38 @@ function cardMatches(card, q) {
     if (qs.length < 2) return false;
     return skel(text, false).includes(qs) || (qs2.length >= 4 && skel(text, true).includes(qs2));
 }
+let currentTab = 'seva';
+const hasTabs = !!document.getElementById('kindTabs');
+function cardsOfTab() {
+    return Array.from(document.querySelectorAll('.combo-card')).filter(c => !hasTabs || c.dataset.kind === currentTab);
+}
+function setTab(k) {
+    currentTab = k;
+    document.querySelectorAll('#kindTabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
+    // start fresh on the other tab so a booking is either seva-wise or value-wise
+    document.querySelectorAll('.combo-card').forEach(card => {
+        card.classList.remove('selected');
+        card.querySelector('input[type="checkbox"]').checked = false;
+        card.style.display = (card.dataset.kind === k) ? '' : 'none';
+    });
+    const sb = document.getElementById('sevaSearch');
+    if (sb) { sb.value = ''; sb.parentElement.style.display = (k === 'seva') ? '' : 'none'; }
+    document.getElementById('noMatch').style.display = 'none';
+    updateTotal();
+}
+if (hasTabs) setTab('seva');
 const searchBox = document.getElementById('sevaSearch');
 if (searchBox) {
     searchBox.addEventListener('input', function () {
         const q = this.value.trim().toLowerCase();
         let shown = 0;
-        document.querySelectorAll('.combo-card').forEach(card => {
+        cardsOfTab().forEach(card => {
             const ok = !q || cardMatches(card, q);
             card.style.display = ok ? '' : 'none';
             if (ok) shown++;
         });
         document.getElementById('noMatch').style.display = shown === 0 ? 'block' : 'none';
-        document.getElementById('countInfo').innerText = q ? (shown + ' found') : (document.querySelectorAll('.combo-card').length + ' sevas · tap to select');
+        document.getElementById('countInfo').innerText = q ? (shown + ' found') : (cardsOfTab().length + ' sevas · tap to select');
     });
 }
 
