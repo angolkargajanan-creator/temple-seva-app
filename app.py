@@ -1418,12 +1418,21 @@ def donate(temple_id):
             WHERE ti.template_id=?
         """, (t['id'],))
         items = c.fetchall()
+        seva_items = [{'category_id': i['category_id'], 'name': i['category_name'], 'amount': i['amount']} for i in items]
+        # one seva in the package = "Seva-wise"; several sevas bundled to make
+        # up an amount (e.g. Rs 50 = 20 + 20 + 10) = "Value-wise"
+        kind = 'value' if len(seva_items) > 1 else 'seva'
+        title = t['name']
+        if kind == 'seva' and seva_items and (title or '').strip().lower() in ('', 'seva'):
+            title = seva_items[0]['name']
         templates.append({
             'id': t['id'],
-            'name': t['name'],
-            'seva_items': [{'category_id': i['category_id'], 'name': i['category_name'], 'amount': i['amount']} for i in items],
+            'name': title,
+            'kind': kind,
+            'seva_items': seva_items,
             'total': sum(i['amount'] for i in items),
         })
+    templates.sort(key=lambda x: (x['kind'] != 'seva', x['total'] if x['kind'] == 'value' else 0))
 
     conn.close()
 
