@@ -126,7 +126,6 @@
     <div style="font-size:48px;">&#128591;</div>
     <h4 style="color:#7a1f1f; margin-top:10px;">Thank you</h4>
     <p class="text-muted">Your receipt is saved. May Shree Mahalasa Narayani bless you.<br>You may now close this window.</p>
-    <a href="/about" class="btn btn-outline-secondary mt-2">About the Saunsthan</a>
 </div>
 
 <script>
@@ -134,6 +133,7 @@ function closeSite() {
     // Browsers only allow a script to close a window it opened itself, so if the
     // window stays open we show a thank-you screen instead.
     try { window.close(); } catch (e) {}
+    try { window.open('', '_self'); window.close(); } catch (e) {}
     setTimeout(function () { document.getElementById('thanks').style.display = 'block'; }, 250);
 }
 function printReceipt() {
