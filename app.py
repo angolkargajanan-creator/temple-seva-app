@@ -2203,30 +2203,64 @@ def reports():
 @app.route('/reports/export')
 @login_required(['admin', 'user'])
 def reports_export():
-    """Download the filtered report as a CSV file (opens in Excel, Marathi text included)."""
+    """Download the filtered report as an Excel (.xlsx) file. Marathi text shows correctly."""
     temple_id = session['temple_id']
     data = _report_data(temple_id, request.args)
+    base = f"seva_report_{data['from_date']}_to_{data['to_date']}"
 
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(['Receipt No', 'Date', 'Devotee', 'Phone', 'Email', 'Sevas', 'Amount', 'Payment'])
+    header = ['Receipt No', 'Date', 'Devotee', 'Phone', 'Email', 'Sevas', 'Amount', 'Payment']
+    body = []
     for row in data['rows']:
         r = row['receipt']
-        w.writerow([
+        body.append([
             r['seq_no'] if r['seq_no'] else r['receipt_no'],
             r['created_at'], r['name'], r['phone'], r['email'] or '',
             ', '.join(it['category_name'] for it in row['line_items']),
-            f"{r['total_amount']:.0f}", r['payment_method'] or '',
+            round(r['total_amount']), r['payment_method'] or '',
         ])
-    w.writerow([])
-    w.writerow(['', '', '', '', '', f"Total ({len(data['rows'])} receipts)", f"{data['grand_total']:.0f}", ''])
+    total_row = ['', '', '', '', '', f"Total ({len(body)} receipts)", round(data['grand_total']), '']
 
     from flask import Response
-    fname = f"seva_report_{data['from_date']}_to_{data['to_date']}.csv"
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+    except ImportError:
+        # openpyxl not installed: fall back to CSV (UTF-8 with BOM)
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(header)
+        w.writerows(body)
+        w.writerow([])
+        w.writerow(total_row)
+        return Response('\ufeff' + buf.getvalue(), mimetype='text/csv; charset=utf-8',
+                        headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Seva Report'
+    ws.append(header)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='343A40')
+    for r_ in body:
+        ws.append(r_)
+    ws.append([])
+    ws.append(total_row)
+    for cell in ws[ws.max_row]:
+        cell.font = Font(bold=True)
+    for col, width in zip('ABCDEFGH', (12, 20, 22, 14, 28, 60, 10, 12)):
+        ws.column_dimensions[col].width = width
+    for row_ in ws.iter_rows(min_row=2):
+        row_[5].alignment = Alignment(wrap_text=True, vertical='top')
+        row_[3].number_format = '@'
+    ws.freeze_panes = 'A2'
+
+    out = io.BytesIO()
+    wb.save(out)
     return Response(
-        '\ufeff' + buf.getvalue(),
-        mimetype='text/csv; charset=utf-8',
-        headers={'Content-Disposition': f'attachment; filename="{fname}"'},
+        out.getvalue(),
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': f'attachment; filename="{base}.xlsx"'},
     )
 
 
