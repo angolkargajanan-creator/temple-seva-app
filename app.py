@@ -15,6 +15,10 @@ from datetime import datetime, timedelta
 from functools import wraps
 from zoneinfo import ZoneInfo
 import time
+import csv
+import smtplib
+import threading
+from email.message import EmailMessage
 
 import qrcode
 import requests
@@ -1661,6 +1665,47 @@ def confirm_payment():
     return redirect(url_for('pending_view', token=token))
 
 
+def smtp_enabled():
+    return bool(os.environ.get('SMTP_HOST') and os.environ.get('SMTP_USER') and os.environ.get('SMTP_PASS'))
+
+
+def _send_receipt_email(to_addr, temple_name, receipt_no, seq_no, total, pdf_path, name):
+    try:
+        host = os.environ['SMTP_HOST']
+        port = int(os.environ.get('SMTP_PORT', '587'))
+        user = os.environ['SMTP_USER']
+        pw = os.environ['SMTP_PASS']
+        sender = os.environ.get('SMTP_FROM') or user
+
+        msg = EmailMessage()
+        msg['Subject'] = f"Your seva receipt No. {seq_no} - {temple_name}"
+        msg['From'] = f"{temple_name} <{sender}>"
+        msg['To'] = to_addr
+        msg.set_content(
+            f"Namaskar {name},\n\n"
+            f"Thank you for your seva at {temple_name}.\n"
+            f"Receipt No: {seq_no}\nAmount: Rs {total:.0f}\n\n"
+            f"Your receipt is attached as a PDF.\n\n"
+            f"Shree Mahalasa Narayani bless you.\n"
+        )
+        if pdf_path and os.path.exists(pdf_path):
+            with open(pdf_path, 'rb') as f:
+                msg.add_attachment(f.read(), maintype='application', subtype='pdf',
+                                   filename=f"Receipt_{seq_no}.pdf")
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=20) as sm:
+                sm.login(user, pw)
+                sm.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as sm:
+                sm.starttls()
+                sm.login(user, pw)
+                sm.send_message(msg)
+        print(f"EMAIL sent: receipt {seq_no} to {to_addr}", flush=True)
+    except Exception as e:
+        print(f"EMAIL FAILED: receipt {seq_no} to {to_addr}: {e!r}", flush=True)
+
+
 def _create_receipt(conn, temple, cart, payment_method, payment_id, payment_status,
                     payment_verified, proof_path, verified_by, verified_at):
     """Creates the receipt row, its items and the PDF. Returns (receipt_no, error)."""
@@ -1709,6 +1754,18 @@ def _create_receipt(conn, temple, cart, payment_method, payment_id, payment_stat
     )
     c.execute("UPDATE receipts SET pdf_path=?, payment_proof_path=? WHERE id=?", (pdf_path, proof_path, receipt_id))
     conn.commit()
+
+    # Email the receipt PDF if the devotee gave an email address and email is set up.
+    # Runs in the background so a slow mail server never delays the devotee's screen.
+    to_addr = (cart.get('email') or '').strip()
+    if to_addr and payment_verified and smtp_enabled():
+        threading.Thread(
+            target=_send_receipt_email,
+            args=(to_addr, temple['name'], receipt_no, seq_no, cart['total'], pdf_path, cart['name']),
+            daemon=True,
+        ).start()
+    elif to_addr and payment_verified:
+        print(f"EMAIL not sent: SMTP is not configured (receipt {seq_no}, {to_addr})", flush=True)
     return receipt_no, None
 
 
@@ -2086,16 +2143,12 @@ def counter():
 
 # ================= REPORTS (custom date range) =================
 
-@app.route('/reports')
-@login_required(['admin', 'user'])
-def reports():
-    temple_id = session['temple_id']
-
-    from_date = request.args.get('from_date', today_str())
-    to_date = request.args.get('to_date', today_str())
-    seva_filter = request.args.get('seva_id', '')
-    devotee_filter = request.args.get('devotee', '').strip()
-    phone_filter = request.args.get('phone', '').strip()
+def _report_data(temple_id, args):
+    from_date = args.get('from_date', today_str())
+    to_date = args.get('to_date', today_str())
+    seva_filter = args.get('seva_id', '')
+    devotee_filter = args.get('devotee', '').strip()
+    phone_filter = args.get('phone', '').strip()
 
     conn = get_conn()
     c = conn.cursor()
@@ -2132,16 +2185,48 @@ def reports():
 
     c.execute("SELECT * FROM categories WHERE temple_id=?", (temple_id,))
     all_sevas = c.fetchall()
-
     conn.close()
 
-    return render_template(
-        'reports.html',
-        rows=report_rows, grand_total=grand_total,
-        from_date=from_date, to_date=to_date,
-        temple_id=temple_id,
-        all_sevas=all_sevas, seva_filter=seva_filter,
-        devotee_filter=devotee_filter, phone_filter=phone_filter
+    return dict(rows=report_rows, grand_total=grand_total, from_date=from_date, to_date=to_date,
+                all_sevas=all_sevas, seva_filter=seva_filter,
+                devotee_filter=devotee_filter, phone_filter=phone_filter)
+
+
+@app.route('/reports')
+@login_required(['admin', 'user'])
+def reports():
+    temple_id = session['temple_id']
+    data = _report_data(temple_id, request.args)
+    return render_template('reports.html', temple_id=temple_id, **data)
+
+
+@app.route('/reports/export')
+@login_required(['admin', 'user'])
+def reports_export():
+    """Download the filtered report as a CSV file (opens in Excel, Marathi text included)."""
+    temple_id = session['temple_id']
+    data = _report_data(temple_id, request.args)
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(['Receipt No', 'Date', 'Devotee', 'Phone', 'Email', 'Sevas', 'Amount', 'Payment'])
+    for row in data['rows']:
+        r = row['receipt']
+        w.writerow([
+            r['seq_no'] if r['seq_no'] else r['receipt_no'],
+            r['created_at'], r['name'], r['phone'], r['email'] or '',
+            ', '.join(it['category_name'] for it in row['line_items']),
+            f"{r['total_amount']:.0f}", r['payment_method'] or '',
+        ])
+    w.writerow([])
+    w.writerow(['', '', '', '', '', f"Total ({len(data['rows'])} receipts)", f"{data['grand_total']:.0f}", ''])
+
+    from flask import Response
+    fname = f"seva_report_{data['from_date']}_to_{data['to_date']}.csv"
+    return Response(
+        '\ufeff' + buf.getvalue(),
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{fname}"'},
     )
 
 
