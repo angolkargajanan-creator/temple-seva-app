@@ -125,7 +125,7 @@
 <div id="thanks" style="display:none; position:fixed; inset:0; z-index:99; background:#fff8ef; text-align:center; padding:80px 24px;">
     <div style="font-size:48px;">&#128591;</div>
     <h4 style="color:#7a1f1f; margin-top:10px;">Thank you</h4>
-    <p class="text-muted">Your receipt is saved. May Shree Mahalasa Narayani bless you.<br>You may now close this window.</p>
+    <p class="text-muted">Your receipt is saved. May Shree Mahalasa Narayani bless you.</p>
 </div>
 
 <script>
@@ -134,7 +134,11 @@ function closeSite() {
     // window stays open we show a thank-you screen instead.
     try { window.close(); } catch (e) {}
     try { window.open('', '_self'); window.close(); } catch (e) {}
-    setTimeout(function () { document.getElementById('thanks').style.display = 'block'; }, 250);
+    setTimeout(function () {
+        // window did not close: show a short thank-you, then leave the site (blank page)
+        document.getElementById('thanks').style.display = 'block';
+        setTimeout(function () { window.location.replace('about:blank'); }, 1500);
+    }, 250);
 }
 function printReceipt() {
     var pdfUrl = "/{{ receipt['pdf_path'] }}";
