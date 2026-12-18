@@ -511,7 +511,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     resolve_receipt_lines) and XML-escaped.
     """
     os.makedirs("static/receipts", exist_ok=True)
-    pdf_path = f"static/receipts/{receipt_no}_fullr.pdf" if full else f"static/receipts/{receipt_no}.pdf"
+    pdf_path = f"static/receipts/{receipt_no}_fulla4.pdf" if full else f"static/receipts/{receipt_no}.pdf"
 
     date_only = created_at.split(' ')[0] if ' ' in created_at else created_at
 
@@ -572,7 +572,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     <style>
         {font_face_css}
         @page {{
-            size: {'4in 6in' if full else '6in 4in'};
+            size: {'8.27in 11.69in' if full else '6in 4in'};
             margin: {'0' if full else '0.14in 0.19in'};
         }}
         .frame {{ {'border: 0.8pt solid #b03a2e; padding: 4pt 8pt; height: 3.74in; position: relative;' if full else ''} }}
@@ -582,8 +582,8 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
         .h-contact {{ display:flex; justify-content:space-between; font-size:7pt; color:#b03a2e; margin:2pt 0 3pt 0; padding-bottom:2pt; border-bottom:0.6pt solid #b03a2e; }}
         .notes {{ font-size:6.2pt; color:#b03a2e; position:absolute; left:8pt; right:8pt; bottom:4pt; border-top:0.6pt solid #b03a2e; padding-top:2pt; }}
         .notes div {{ margin: 0 0 1pt 0; }}
-        {'''.rot { position: absolute; top: 0; left: 4in; width: 6in; height: 4in; padding: 0.12in 0.15in;
-                 box-sizing: border-box; transform-origin: 0 0; transform: rotate(90deg); }''' if full else ''}
+        {'''.rot { position: absolute; top: 0.3in; left: 0.3in; width: 6in; height: 4in; padding: 0.12in 0.15in;
+                 box-sizing: border-box; }''' if full else ''}
         * {{ box-sizing: border-box; }}
         body {{
             font-family: {font_family};
@@ -2077,7 +2077,7 @@ def receipt_view(receipt_no):
 
 def ensure_full_receipt_pdf(receipt_no):
     """Returns the path of the full-matter PDF (header + notes) for a receipt, creating it if needed."""
-    path = f"static/receipts/{receipt_no}_fullr.pdf"
+    path = f"static/receipts/{receipt_no}_fulla4.pdf"
     if os.path.exists(path):
         return path
     conn = get_conn()
