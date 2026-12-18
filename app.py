@@ -1416,7 +1416,7 @@ def qr():
     else:
         base = request.host_url.rstrip('/')
 
-    url = base + f"/donate/{temple_id}"
+    url = base + "/seva-booking"
 
     img = qrcode.make(url)
     os.makedirs("static", exist_ok=True)
@@ -1429,6 +1429,19 @@ def qr():
 
 
 # ================= DEVOTEE BOOKING PAGE (multi-seva) =================
+
+@app.route('/seva-booking')
+@app.route('/book')
+@app.route('/seva')
+def book_short():
+    """Short, clean link for devotees (QR code / WhatsApp): shreemahalasanarayani.in/book"""
+    conn = get_conn()
+    row = conn.execute("SELECT id FROM temples ORDER BY id LIMIT 1").fetchone()
+    conn.close()
+    if not row:
+        return "Temple not found", 404
+    return donate(row['id'])
+
 
 @app.route('/donate/<int:temple_id>')
 def donate(temple_id):
