@@ -116,7 +116,7 @@
 
     <div class="d-grid gap-2 mt-3">
         <button class="btn btn-success btn-lg" onclick="printReceipt()">🖨️ Print Receipt</button>
-        <a href="/{{ receipt['pdf_path'] }}" target="_blank" class="btn btn-outline-secondary">📄 Download PDF</a>
+        <a href="/receipt/{{ receipt['receipt_no'] }}/full.pdf" target="_blank" class="btn btn-outline-secondary">📄 Download PDF</a>
         <a href="/donate/{{ receipt['temple_id'] }}" class="btn btn-light">Book Another Seva</a>
         <button type="button" class="btn btn-outline-dark" onclick="closeSite()">&#10006; Close</button>
     </div>
@@ -141,7 +141,13 @@ function closeSite() {
     }, 250);
 }
 function printReceipt() {
+    {% if current_role in ['admin', 'user', 'printing_user'] %}
+    // counter staff: print on the pre-printed receipt book (slip layout)
     var pdfUrl = "/{{ receipt['pdf_path'] }}";
+    {% else %}
+    // devotee: print the full receipt with temple header and notes
+    var pdfUrl = "/receipt/{{ receipt['receipt_no'] }}/full.pdf";
+    {% endif %}
 
     var existing = document.getElementById('printFrame');
     if (existing) { existing.remove(); }
