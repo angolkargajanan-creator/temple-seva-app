@@ -116,6 +116,9 @@
 
     <div class="d-grid gap-2 mt-3">
         <button class="btn btn-success btn-lg" onclick="printReceipt()">🖨️ Print Receipt</button>
+        {% if current_role in ['admin', 'user', 'printing_user'] %}
+        <button class="btn btn-outline-success btn-sm" onclick="printReceipt('slip')">🖨️ Print on pre-printed book (details only)</button>
+        {% endif %}
         <a href="/receipt/{{ receipt['receipt_no'] }}/full.pdf" target="_blank" class="btn btn-outline-secondary">📄 Download PDF</a>
         <a href="/donate/{{ receipt['temple_id'] }}" class="btn btn-light">Book Another Seva</a>
         <button type="button" class="btn btn-outline-dark" onclick="closeSite()">&#10006; Close</button>
@@ -140,13 +143,12 @@ function closeSite() {
         setTimeout(function () { window.location.replace('about:blank'); }, 1500);
     }, 250);
 }
-function printReceipt() {
-    {% if current_role in ['admin', 'user', 'printing_user'] %}
-    // counter staff: print on the pre-printed receipt book (slip layout)
-    var pdfUrl = "/{{ receipt['pdf_path'] }}";
-    {% else %}
-    // devotee: print the full receipt with temple header and notes
+function printReceipt(kind) {
+    // default = full receipt (temple header + notes), 6 x 4 inch.
+    // kind 'slip' = details only, for the pre-printed receipt book (staff only).
     var pdfUrl = "/receipt/{{ receipt['receipt_no'] }}/full.pdf";
+    {% if current_role in ['admin', 'user', 'printing_user'] %}
+    if (kind === 'slip') { pdfUrl = "/{{ receipt['pdf_path'] }}"; }
     {% endif %}
 
     var existing = document.getElementById('printFrame');
