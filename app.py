@@ -511,7 +511,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     resolve_receipt_lines) and XML-escaped.
     """
     os.makedirs("static/receipts", exist_ok=True)
-    pdf_path = f"static/receipts/{receipt_no}_full46.pdf" if full else f"static/receipts/{receipt_no}.pdf"
+    pdf_path = f"static/receipts/{receipt_no}_fullp.pdf" if full else f"static/receipts/{receipt_no}.pdf"
 
     date_only = created_at.split(' ')[0] if ' ' in created_at else created_at
 
@@ -550,7 +550,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     remarks_html = f'<div class="small">शेरा : {xml_escape(remarks)}</div>' if remarks else ''
 
     n_items = len(items)
-    tbl_pt, tbl_pad = (8.5, 1.5) if n_items <= 4 else ((7.5, 0.8) if n_items <= 6 else ((6.4, 0.1) if n_items <= 8 else (5.6, 0)))
+    tbl_pt, tbl_pad = (8.5, 2) if n_items <= 5 else ((7.5, 1.2) if n_items <= 9 else ((6.6, 0.6) if n_items <= 14 else (5.8, 0.2)))
     if full:
         head_html = (
             f'<div class="h-top">{RECEIPT_HEAD_TOP}</div>'
@@ -572,15 +572,15 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     <style>
         {font_face_css}
         @page {{
-            size: 6in 4in;
+            size: {'4in 6in' if full else '6in 4in'};
             margin: {'0.12in 0.15in' if full else '0.14in 0.19in'};
         }}
-        .frame {{ {'border: 0.8pt solid #b03a2e; padding: 4pt 8pt; height: 3.74in; display: flex; flex-direction: column;' if full else ''} }}
+        .frame {{ {'border: 0.8pt solid #b03a2e; padding: 4pt 8pt; height: 5.74in; position: relative;' if full else ''} }}
         .h-top {{ text-align:center; font-size:7pt; color:#b03a2e; }}
         .h-name {{ text-align:center; font-size:17pt; font-weight:bold; color:#b03a2e; line-height:1.1; }}
         .h-place {{ text-align:center; font-size:8.5pt; color:#b03a2e; }}
-        .h-contact {{ display:flex; justify-content:space-between; font-size:7pt; color:#b03a2e; margin:2pt 0 3pt 0; padding-bottom:2pt; border-bottom:0.6pt solid #b03a2e; }}
-        .notes {{ font-size:6.2pt; color:#b03a2e; margin-top:auto; border-top:0.6pt solid #b03a2e; padding-top:2pt; }}
+        .h-contact {{ display:flex; justify-content:space-between; gap:6pt; font-size:6.3pt; color:#b03a2e; margin:2pt 0 3pt 0; padding-bottom:2pt; border-bottom:0.6pt solid #b03a2e; }}
+        .notes {{ font-size:6.2pt; color:#b03a2e; position:absolute; left:8pt; right:8pt; bottom:4pt; border-top:0.6pt solid #b03a2e; padding-top:2pt; }}
         .notes div {{ margin: 0 0 1pt 0; }}
         * {{ box-sizing: border-box; }}
         body {{
@@ -621,7 +621,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
             justify-content: space-between;
             margin-top: 8pt;
         }}
-        {f'''body {{ font-size: {8.5 if n_items <= 6 else 7.2}pt; }} .h-name {{ font-size: {17 if n_items <= 6 else 14}pt; }} table {{ font-size: {tbl_pt}pt; margin-top: 3pt; }} th, td {{ padding: {tbl_pad}pt 4pt; }}
+        {f'''body {{ font-size: {8.5 if n_items <= 9 else 7.5}pt; }} .h-name {{ font-size: 17pt; }} table {{ font-size: {tbl_pt}pt; margin-top: 3pt; }} th, td {{ padding: {tbl_pad}pt 4pt; }}
         .header-row {{ margin-bottom: 2pt; }} .center {{ margin-bottom: 2pt; }} .small {{ font-size: 7pt; }} .footer-row {{ margin-top: 4pt; }}''' if full else ''}
     </style>
     </head>
@@ -2075,7 +2075,7 @@ def receipt_view(receipt_no):
 
 def ensure_full_receipt_pdf(receipt_no):
     """Returns the path of the full-matter PDF (header + notes) for a receipt, creating it if needed."""
-    path = f"static/receipts/{receipt_no}_full46.pdf"
+    path = f"static/receipts/{receipt_no}_fullp.pdf"
     if os.path.exists(path):
         return path
     conn = get_conn()
