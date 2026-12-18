@@ -482,8 +482,22 @@ def amount_to_words(amount):
     return words + " ONLY."
 
 
+# Printed matter of the full receipt (devotee copy / plain-paper print). The counter slip
+# is printed on pre-printed stationery that already carries this matter.
+RECEIPT_HEAD_TOP = "।। श्री सांतेरी महालसा नारायणी प्रसन्न ।।"
+RECEIPT_HEAD_NAME = "श्री महालसा संस्थान"
+RECEIPT_HEAD_PLACE = "म्हार्दोळ, फोंडा – गोवा"
+RECEIPT_HEAD_EMAIL = "info@shreemahalasasaunsthan.org"
+RECEIPT_HEAD_PHONE = "0832-2343421"
+RECEIPT_NOTES = [
+    "अर्पण केलेल्या वस्तूची / रकमेची अधिकृत पावती घ्यावी.",
+    "इतर देवकृत्यांबद्दलचा तपशील मंदिरातील फलकावर पहावा.",
+    "This receipt does not confer any right under Devasthan Act & Byelaws.",
+]
+
+
 def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, total, created_at,
-                       subtitle_text, line1_text, line2_text):
+                       subtitle_text, line1_text, line2_text, full=False):
     """6x4 inch receipt in Marathi, matching the temple's existing dot-matrix
     receipt book layout. Rendered via WeasyPrint (HTML/CSS -> PDF) because it
     correctly shapes Devanagari conjuncts (e.g. "श्री") the same way a
@@ -497,7 +511,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     resolve_receipt_lines) and XML-escaped.
     """
     os.makedirs("static/receipts", exist_ok=True)
-    pdf_path = f"static/receipts/{receipt_no}.pdf"
+    pdf_path = f"static/receipts/{receipt_no}_full46.pdf" if full else f"static/receipts/{receipt_no}.pdf"
 
     date_only = created_at.split(' ')[0] if ' ' in created_at else created_at
 
@@ -535,6 +549,23 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     phone_html = f'<div class="small">मो. : {xml_escape(phone)}</div>' if phone else ''
     remarks_html = f'<div class="small">शेरा : {xml_escape(remarks)}</div>' if remarks else ''
 
+    n_items = len(items)
+    tbl_pt, tbl_pad = (8.5, 1.5) if n_items <= 4 else ((7.5, 0.8) if n_items <= 6 else ((6.4, 0.1) if n_items <= 8 else (5.6, 0)))
+    if full:
+        head_html = (
+            f'<div class="h-top">{RECEIPT_HEAD_TOP}</div>'
+            f'<div class="h-name">{RECEIPT_HEAD_NAME}</div>'
+            f'<div class="h-place">{RECEIPT_HEAD_PLACE}</div>'
+            f'<div class="h-contact"><span>ईमेल : {RECEIPT_HEAD_EMAIL}</span><span>फोन : {RECEIPT_HEAD_PHONE}</span></div>'
+        )
+        title_html = ''
+        notes_html = '<div class="notes"><div><b>सूचना :</b></div>' + ''.join(
+            f'<div>{n_}) {xml_escape(t_)}</div>' for n_, t_ in zip(('१', '२', '३'), RECEIPT_NOTES)) + '</div>'
+    else:
+        head_html = ''
+        title_html = f'<div class="title">{xml_escape(temple_name)}</div>'
+        notes_html = ''
+
     html_content = f"""
     <html>
     <head>
@@ -542,8 +573,15 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
         {font_face_css}
         @page {{
             size: 6in 4in;
-            margin: 0.14in 0.19in;
+            margin: {'0.12in 0.15in' if full else '0.14in 0.19in'};
         }}
+        .frame {{ {'border: 0.8pt solid #b03a2e; padding: 4pt 8pt; height: 3.74in; display: flex; flex-direction: column;' if full else ''} }}
+        .h-top {{ text-align:center; font-size:7pt; color:#b03a2e; }}
+        .h-name {{ text-align:center; font-size:17pt; font-weight:bold; color:#b03a2e; line-height:1.1; }}
+        .h-place {{ text-align:center; font-size:8.5pt; color:#b03a2e; }}
+        .h-contact {{ display:flex; justify-content:space-between; font-size:7pt; color:#b03a2e; margin:2pt 0 3pt 0; padding-bottom:2pt; border-bottom:0.6pt solid #b03a2e; }}
+        .notes {{ font-size:6.2pt; color:#b03a2e; margin-top:auto; border-top:0.6pt solid #b03a2e; padding-top:2pt; }}
+        .notes div {{ margin: 0 0 1pt 0; }}
         * {{ box-sizing: border-box; }}
         body {{
             font-family: {font_family};
@@ -583,10 +621,14 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
             justify-content: space-between;
             margin-top: 8pt;
         }}
+        {f'''body {{ font-size: {8.5 if n_items <= 6 else 7.2}pt; }} .h-name {{ font-size: {17 if n_items <= 6 else 14}pt; }} table {{ font-size: {tbl_pt}pt; margin-top: 3pt; }} th, td {{ padding: {tbl_pad}pt 4pt; }}
+        .header-row {{ margin-bottom: 2pt; }} .center {{ margin-bottom: 2pt; }} .small {{ font-size: 7pt; }} .footer-row {{ margin-top: 4pt; }}''' if full else ''}
     </style>
     </head>
     <body>
-        <div class="title">{xml_escape(temple_name)}</div>
+        <div class="frame">
+        {head_html}
+        {title_html}
         <div class="header-row">
             <span>तारीख : {date_only}</span>
             <span>पावती नंबर: <b>{seq_no}</b></span>
@@ -607,6 +649,8 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
         <div class="footer-row">
             <span>रक्कम रु : {amount_to_words(total)}</span>
             <span><b>Total : {total:.2f}</b></span>
+        </div>
+        {notes_html}
         </div>
     </body>
     </html>
@@ -1688,6 +1732,10 @@ def _send_receipt_email(to_addr, temple_name, receipt_no, seq_no, total, pdf_pat
             f"Your receipt is attached as a PDF.\n\n"
             f"Shree Mahalasa Narayani bless you.\n"
         )
+        try:
+            pdf_path = ensure_full_receipt_pdf(receipt_no) or pdf_path
+        except Exception as e:
+            print(f"full receipt pdf failed, using slip: {e!r}", flush=True)
         if pdf_path and os.path.exists(pdf_path):
             with open(pdf_path, 'rb') as f:
                 msg.add_attachment(f.read(), maintype='application', subtype='pdf',
@@ -2023,6 +2071,37 @@ def receipt_view(receipt_no):
     amount_words = amount_to_words(receipt['total_amount'])
 
     return render_template('receipt_counter.html', receipt=receipt, items=items, amount_words=amount_words)
+
+
+def ensure_full_receipt_pdf(receipt_no):
+    """Returns the path of the full-matter PDF (header + notes) for a receipt, creating it if needed."""
+    path = f"static/receipts/{receipt_no}_full46.pdf"
+    if os.path.exists(path):
+        return path
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("""SELECT r.*, t.name AS temple_name FROM receipts r
+                 JOIN temples t ON t.id = r.temple_id WHERE r.receipt_no=?""", (receipt_no,))
+    r = c.fetchone()
+    if not r:
+        conn.close()
+        return None
+    c.execute("SELECT * FROM receipt_items WHERE receipt_id=?", (r['id'],))
+    items = [{'name': i['category_name'], 'amount': i['amount']} for i in c.fetchall()]
+    conn.close()
+    return build_receipt_pdf(
+        r['temple_name'], receipt_no, r['seq_no'], r['phone'], r['remarks'], items,
+        r['total_amount'], r['created_at'],
+        r['subtitle_text'] or '', r['line1_text'] or '', r['line2_text'] or '', full=True)
+
+
+@app.route('/receipt/<receipt_no>/full.pdf')
+def receipt_full_pdf(receipt_no):
+    path = ensure_full_receipt_pdf(receipt_no)
+    if not path:
+        return "Receipt not found", 404
+    from flask import send_file
+    return send_file(os.path.abspath(path), mimetype='application/pdf')
 
 
 @app.route('/receipt/<receipt_no>/delete', methods=['POST'])
