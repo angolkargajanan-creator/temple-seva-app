@@ -151,28 +151,24 @@ function printReceipt(kind) {
     if (kind === 'slip') { pdfUrl = "/{{ receipt['pdf_path'] }}"; }
     {% endif %}
 
-    var existing = document.getElementById('printFrame');
-    if (existing) { existing.remove(); }
-
-    var iframe = document.createElement('iframe');
-    iframe.id = 'printFrame';
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.src = pdfUrl;
-    document.body.appendChild(iframe);
-
-    iframe.onload = function () {
-        try {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-        } catch (e) {
-            window.open(pdfUrl, '_blank');
-        }
-    };
+    // Open the PDF in its own tab and print from there. The browser's PDF viewer
+    // prints the whole page (header, border, notes) reliably, unlike a hidden frame.
+    var w = window.open(pdfUrl + '?v=' + Date.now(), '_blank');
+    if (w) {
+        var tries = 0;
+        var t = setInterval(function () {
+            tries++;
+            try {
+                if (w.document && w.document.readyState === 'complete') {
+                    clearInterval(t);
+                    setTimeout(function () { w.focus(); w.print(); }, 700);
+                }
+            } catch (e) { clearInterval(t); }
+            if (tries > 40) { clearInterval(t); }
+        }, 250);
+    } else {
+        window.location.href = pdfUrl;
+    }
 
     fetch("/receipt/{{ receipt['receipt_no'] }}/mark_printed", { method: "POST" });
 }
