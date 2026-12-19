@@ -146,7 +146,7 @@ function closeSite() {
 function printReceipt(kind) {
     // default = full receipt (temple header + notes), 6 x 4 inch.
     // kind 'slip' = details only, for the pre-printed receipt book (staff only).
-    var pdfUrl = "/receipt/{{ receipt['receipt_no'] }}/full.pdf";
+    var pdfUrl = "/receipt/{{ receipt['receipt_no'] }}/print";
     {% if current_role in ['admin', 'user', 'printing_user'] %}
     if (kind === 'slip') { pdfUrl = "/{{ receipt['pdf_path'] }}"; }
     {% endif %}
@@ -154,7 +154,8 @@ function printReceipt(kind) {
     // Open the PDF in its own tab and print from there. The browser's PDF viewer
     // prints the whole page (header, border, notes) reliably, unlike a hidden frame.
     var w = window.open(pdfUrl + '?v=' + Date.now(), '_blank');
-    if (w) {
+    // the full receipt page prints itself; only the details-only PDF needs the poll below
+    if (w && kind === 'slip') {
         var tries = 0;
         var t = setInterval(function () {
             tries++;
@@ -166,7 +167,7 @@ function printReceipt(kind) {
             } catch (e) { clearInterval(t); }
             if (tries > 40) { clearInterval(t); }
         }, 250);
-    } else {
+    } else if (!w) {
         window.location.href = pdfUrl;
     }
 
