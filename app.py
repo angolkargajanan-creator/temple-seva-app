@@ -2152,7 +2152,7 @@ def receipt_full_png(receipt_no):
         return resp
     except Exception as e:
         app.logger.error("receipt png failed: %s", e)
-        return redirect(f"/receipt/{receipt_no}/full.pdf")
+        return "Picture library missing on server: run pip install -r requirements.txt", 500
 
 
 @app.route('/receipt/<receipt_no>/print')
@@ -2165,7 +2165,8 @@ def receipt_print_page(receipt_no):
         "@media screen{body{background:#ddd}img{margin:0 auto;box-shadow:0 0 6px #888}}</style></head><body>"
         f"<img id='r' src='/receipt/{receipt_no}/full.png' alt='Receipt'>"
         "<script>var i=document.getElementById('r');function go(){setTimeout(function(){window.print();},300);}"
-        "if(i.complete){go();}else{i.onload=go;}</script></body></html>")
+        "if(i.complete&&i.naturalWidth>0){go();}else{i.onload=go;}"
+        f"i.onerror=function(){{location.replace('/receipt/{receipt_no}/full.pdf');}};if(i.complete&&i.naturalWidth==0){{i.onerror();}}</script></body></html>")
 
 
 @app.route('/receipt/<receipt_no>/delete', methods=['POST'])
