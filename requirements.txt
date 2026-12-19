@@ -6,4 +6,4 @@ requests==2.34.2
 gunicorn==26.0.0
 num2words==0.5.14
 cryptography==50.0.1
-openpyxl==3.1.5
+pypdfium2==4.30.0

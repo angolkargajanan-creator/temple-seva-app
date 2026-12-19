@@ -2124,6 +2124,50 @@ def receipt_full_pdf(receipt_no):
     return send_file(os.path.abspath(path), mimetype='application/pdf')
 
 
+def _fresh_full_pdf(receipt_no):
+    try:
+        os.remove(f"static/receipts/{receipt_no}_fulla4.pdf")
+    except OSError:
+        pass
+    return ensure_full_receipt_pdf(receipt_no)
+
+
+@app.route('/receipt/<receipt_no>/full.png')
+def receipt_full_png(receipt_no):
+    """The full receipt page as a picture, so every printer driver prints exactly what is seen."""
+    path = _fresh_full_pdf(receipt_no)
+    if not path:
+        return "Receipt not found", 404
+    try:
+        import io
+        import pypdfium2 as pdfium
+        pdf = pdfium.PdfDocument(os.path.abspath(path))
+        img = pdf[0].render(scale=220 / 72).to_pil().convert('RGB')
+        buf = io.BytesIO()
+        img.save(buf, format='PNG')
+        buf.seek(0)
+        from flask import send_file
+        resp = send_file(buf, mimetype='image/png')
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+    except Exception as e:
+        app.logger.error("receipt png failed: %s", e)
+        return redirect(f"/receipt/{receipt_no}/full.pdf")
+
+
+@app.route('/receipt/<receipt_no>/print')
+def receipt_print_page(receipt_no):
+    """Plain page holding the receipt picture; prints on A4 portrait with no margins."""
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'><title>Receipt</title>"
+        "<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}"
+        "img{display:block;width:210mm;height:297mm}"
+        "@media screen{body{background:#ddd}img{margin:0 auto;box-shadow:0 0 6px #888}}</style></head><body>"
+        f"<img id='r' src='/receipt/{receipt_no}/full.png' alt='Receipt'>"
+        "<script>var i=document.getElementById('r');function go(){setTimeout(function(){window.print();},300);}"
+        "if(i.complete){go();}else{i.onload=go;}</script></body></html>")
+
+
 @app.route('/receipt/<receipt_no>/delete', methods=['POST'])
 @login_required(['admin', 'user'])
 def delete_unverified_receipt(receipt_no):
