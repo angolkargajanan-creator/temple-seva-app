@@ -2112,6 +2112,11 @@ def ensure_full_receipt_pdf(receipt_no):
 
 @app.route('/receipt/<receipt_no>/full.pdf')
 def receipt_full_pdf(receipt_no):
+    # always rebuild so an old cached layout can never be printed
+    try:
+        os.remove(f"static/receipts/{receipt_no}_fulla4.pdf")
+    except OSError:
+        pass
     path = ensure_full_receipt_pdf(receipt_no)
     if not path:
         return "Receipt not found", 404
