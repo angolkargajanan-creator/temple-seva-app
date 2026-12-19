@@ -7,7 +7,9 @@
     <style>
         body { background: #f5f7fa; }
         .top-bar { background: linear-gradient(45deg, #ff9800, #ff5722); color: white; padding: 14px 20px; }
-        .search-box input { font-size: 20px; padding: 14px 18px; border-radius: 12px; }
+        .search-box input { font-size: 20px; padding: 14px 18px; border-radius: 12px 0 0 12px; }
+        .search-box .btn { font-size: 17px; }
+        .search-box .btn:last-child { border-radius: 0 12px 12px 0; }
         .card { border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
         .result-row {
             display: flex; justify-content: space-between; align-items: center;
@@ -27,6 +29,7 @@
     <div>
         <span class="me-3" style="font-size:13px; opacity:0.9;">{{ current_username }} ({{ current_role }})</span>
         {% if current_role in ['admin', 'user'] %}
+        <a href="/pending_payments" class="btn btn-danger btn-sm">⏳ Pending{% if pending_count %} <span class="badge bg-light text-dark">{{ pending_count }}</span>{% endif %}</a>
         <a href="/dashboard" class="btn btn-light btn-sm">Full Admin →</a>
         {% else %}
         <a href="/logout" class="btn btn-light btn-sm">Logout</a>
@@ -37,9 +40,20 @@
 <div class="container mt-4" style="max-width: 700px;">
 
     <form method="GET" class="search-box mb-3">
-        <input type="text" name="q" value="{{ q }}" class="form-control"
-               placeholder="🔍 Search by receipt #, name, or phone..." autofocus>
+        <div class="input-group">
+            <input type="text" name="q" value="{{ q }}" class="form-control"
+                   placeholder="🔍 Search by receipt #, name, or phone..." autofocus>
+            <button type="submit" class="btn btn-warning fw-bold px-4">Search</button>
+            {% if q %}<a href="/counter" class="btn btn-outline-secondary d-flex align-items-center">Clear</a>{% endif %}
+        </div>
     </form>
+    <script>
+        // put the cursor after the text already typed
+        (function () {
+            var i = document.querySelector('.search-box input');
+            if (i && i.value) { var n = i.value.length; i.setSelectionRange(n, n); }
+        })();
+    </script>
 
     <div class="card">
         {% if not q %}
