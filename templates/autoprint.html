@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Auto-print station</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f7fa; }
+        .top-bar { background: linear-gradient(45deg, #ff9800, #ff5722); color: white; padding: 14px 20px; }
+        .status { border-radius: 12px; padding: 22px; text-align: center; font-size: 20px; }
+        .on { background: #e8f5e9; color: #1b5e20; }
+        .off { background: #fff3e0; color: #8a4b00; }
+        .log div { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+        iframe { position: fixed; right: 0; bottom: 0; width: 0; height: 0; border: 0; }
+    </style>
+</head>
+<body>
+<div class="top-bar d-flex justify-content-between align-items-center">
+    <span class="fw-bold fs-5">🖨️ Auto-print station</span>
+    <div>
+        <a href="/counter" class="btn btn-light btn-sm">Counter</a>
+        <a href="/logout" class="btn btn-light btn-sm">Logout</a>
+    </div>
+</div>
+
+<div class="container mt-4" style="max-width: 720px;">
+    <div id="status" class="status off">Starting…</div>
+
+    <div class="d-flex gap-2 mt-3 flex-wrap">
+        <button class="btn btn-warning" onclick="printWaiting()">Print today's waiting receipts</button>
+        <button class="btn btn-outline-secondary" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+    </div>
+
+    <div class="card mt-4">
+        <div class="card-header fw-bold">Printed on this screen</div>
+        <div class="log" id="log"><div class="text-muted">Nothing yet.</div></div>
+    </div>
+
+    <div class="alert alert-light border mt-4" style="font-size:13px;">
+        <b>Keep this page open</b> on the temple computer. Every paid booking prints by itself on the default printer
+        (set it to A4, Portrait, Plain paper). For printing without the print window, start Chrome once with:<br>
+        <code>chrome.exe --kiosk-printing https://shreemahalasanarayani.in/autoprint</code><br>
+        Close all Chrome windows first. Do not let the computer go to sleep.
+    </div>
+</div>
+
+<script>
+var baseline = 0, waitingMode = false, paused = false, busy = false, started = false;
+
+function setStatus(text, ok) {
+    var s = document.getElementById('status');
+    s.textContent = text;
+    s.className = 'status ' + (ok ? 'on' : 'off');
+}
+function addLog(text) {
+    var l = document.getElementById('log');
+    if (l.firstElementChild && l.firstElementChild.classList.contains('text-muted')) { l.innerHTML = ''; }
+    var d = document.createElement('div');
+    var t = new Date().toLocaleTimeString();
+    d.textContent = t + '  —  ' + text;
+    l.insertBefore(d, l.firstChild);
+}
+function init() {
+    fetch('/autoprint/next?init=1').then(function (r) {
+        if (r.status !== 200) { throw new Error('login'); }
+        return r.json();
+    }).then(function (j) {
+        baseline = j.max_id; started = true;
+        setStatus('Ready — waiting for new bookings', true);
+        setInterval(poll, 4000);
+    }).catch(function () {
+        setStatus('Please log in again (printing user)', false);
+        setTimeout(function () { window.location.href = '/login'; }, 3000);
+    });
+}
+function poll() {
+    if (!started || paused || busy) { return; }
+    var url = '/autoprint/next?after=' + baseline + (waitingMode ? '&waiting=1' : '');
+    fetch(url).then(function (r) {
+        if (r.status !== 200) { throw new Error('login'); }
+        return r.json();
+    }).then(function (j) {
+        if (!j.receipt_no) {
+            if (waitingMode) { waitingMode = false; baseline = 0; refreshBaseline(); }
+            return;
+        }
+        if (!waitingMode && j.id > baseline) { baseline = j.id; }
+        printOne(j);
+    }).catch(function () {
+        setStatus('Connection problem — retrying…', false);
+    });
+}
+function refreshBaseline() {
+    fetch('/autoprint/next?init=1').then(function (r) { return r.json(); }).then(function (j) { baseline = j.max_id; });
+}
+function printOne(j) {
+    busy = true;
+    setStatus('Printing receipt #' + j.seq_no + ' (' + j.name + ')…', true);
+    var old = document.getElementById('pf');
+    if (old) { old.remove(); }
+    var f = document.createElement('iframe');
+    f.id = 'pf';
+    f.src = '/receipt/' + j.receipt_no + '/print?v=' + Date.now();
+    document.body.appendChild(f);
+    addLog('Sent receipt #' + j.seq_no + ' — ' + j.name);
+    setTimeout(function () {
+        var x = document.getElementById('pf');
+        if (x) { x.remove(); }
+        busy = false;
+        setStatus(paused ? 'Paused' : 'Ready — waiting for new bookings', !paused);
+    }, 15000);
+}
+function printWaiting() {
+    waitingMode = true; baseline = 0;
+    addLog("Checking today's waiting receipts…");
+}
+function togglePause() {
+    paused = !paused;
+    document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+    setStatus(paused ? 'Paused — new bookings will not print' : 'Ready — waiting for new bookings', !paused);
+    if (!paused) { refreshBaselineIfNeeded(); }
+}
+function refreshBaselineIfNeeded() { /* paused bookings stay unprinted; use the button above to print them */ refreshBaseline(); }
+init();
+</script>
+</body>
+</html>
