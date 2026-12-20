@@ -546,7 +546,7 @@ def build_receipt_pdf(temple_name, receipt_no, seq_no, phone, remarks, items, to
     subtitle_html = f'<div class="center">{subtitle_text}</div>' if subtitle_text else ''
     line1_html = f'<div class="line">{line1_text}</div>' if line1_text else ''
     line2_html = f'<div class="line">{line2_text}</div>' if line2_text else ''
-    phone_html = f'<div class="small">मो. : {xml_escape(phone)}</div>' if phone else ''
+    phone_html = ''  # phone number is not printed on receipts
     remarks_html = f'<div class="small">शेरा : {xml_escape(remarks)}</div>' if remarks else ''
 
     n_items = len(items)
@@ -2196,6 +2196,53 @@ def delete_unverified_receipt(receipt_no):
     conn.commit()
     conn.close()
     return redirect('/counter')
+
+
+# ================= AUTO-PRINT STATION =================
+
+@app.route('/autoprint')
+@login_required(['admin', 'user', 'printing_user'])
+def autoprint_page():
+    return render_template('autoprint.html')
+
+
+@app.route('/autoprint/next')
+@login_required(['admin', 'user', 'printing_user'])
+def autoprint_next():
+    """Gives the auto-print screen the next paid, unprinted receipt and marks it printed
+    in the same step, so two screens can never print the same receipt twice.
+    ?init=1        -> returns the newest receipt id (screen only prints receipts newer than this)
+    ?after=<id>    -> next receipt with a larger id
+    ?waiting=1     -> instead, today's paid receipts that are still unprinted"""
+    temple_id = session['temple_id']
+    conn = get_conn()
+    c = conn.cursor()
+    if request.args.get('init'):
+        row = c.execute("SELECT COALESCE(MAX(id),0) AS m FROM receipts WHERE temple_id=?", (temple_id,)).fetchone()
+        conn.close()
+        return {"max_id": row['m']}
+    try:
+        after = int(request.args.get('after', '0'))
+    except ValueError:
+        after = 0
+    extra = ""
+    params = [temple_id, after]
+    if request.args.get('waiting'):
+        extra = (" AND date(substr(created_at,7,4) || '-' || substr(created_at,4,2) || '-' || substr(created_at,1,2)) = date(?)")
+        params.append(today_str())
+    c.execute("SELECT id, receipt_no, seq_no, name FROM receipts WHERE temple_id=? AND id>? "
+              "AND payment_verified=1 AND printed=0" + extra + " ORDER BY id ASC LIMIT 1", params)
+    r = c.fetchone()
+    if not r:
+        conn.close()
+        return {"receipt_no": None}
+    c.execute("UPDATE receipts SET printed=1 WHERE id=? AND printed=0", (r['id'],))
+    claimed = c.rowcount == 1
+    conn.commit()
+    conn.close()
+    if not claimed:
+        return {"receipt_no": None}
+    return {"receipt_no": r['receipt_no'], "seq_no": r['seq_no'], "name": r['name'], "id": r['id']}
 
 
 @app.route('/receipt/<receipt_no>/mark_printed', methods=['POST'])
