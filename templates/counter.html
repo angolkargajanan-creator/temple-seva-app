@@ -28,6 +28,7 @@
     <span class="fw-bold fs-5">🖨️ Counter — Find & Print Receipt</span>
     <div>
         <span class="me-3" style="font-size:13px; opacity:0.9;">{{ current_username }} ({{ current_role }})</span>
+        <a href="/autoprint" class="btn btn-warning btn-sm">🖨️ Auto-print</a>
         {% if current_role in ['admin', 'user'] %}
         <a href="/pending_payments" class="btn btn-danger btn-sm">⏳ Pending{% if pending_count %} <span class="badge bg-light text-dark">{{ pending_count }}</span>{% endif %}</a>
         <a href="/dashboard" class="btn btn-light btn-sm">Full Admin →</a>
@@ -74,7 +75,7 @@
                     <span class="badge bg-warning text-dark" style="font-size:10px;">⚠️ Unverified</span>
                     {% endif %}
                 </div>
-                <div class="meta">{{ r['name'] }} · {{ r['phone'] }} · {{ r['created_at'] }}</div>
+                <div class="meta">{{ r['name'] }} · {{ r['created_at'] }}</div>
             </div>
             <div class="text-end">
                 <div class="amount">₹{{ "%.0f"|format(r['total_amount']) }}</div>
