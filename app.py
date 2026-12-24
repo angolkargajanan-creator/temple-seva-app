@@ -73,7 +73,7 @@ def _security_before():
     session.permanent = True
     # Reject form posts that come from another website (forged requests).
     # The bank's payment return is the one legitimate cross-site POST.
-    if request.method == 'POST' and not (request.endpoint or '').startswith('getepay_return'):
+    if request.method == 'POST' and not (request.endpoint or '').startswith(('getepay_return', 'getepay_callback')):
         src = request.headers.get('Origin') or request.headers.get('Referer')
         if src:
             host = urlparse(src).netloc
@@ -1871,7 +1871,7 @@ def getepay_start():
         "udf3": cart.get('name', ''),
         "udf4": "", "udf5": "", "udf6": "", "udf7": "", "udf8": "", "udf9": "", "udf10": "",
         "ru": _public_base(temple_id) + url_for('getepay_return', token=token),
-        "callbackUrl": "",
+        "callbackUrl": _public_base(temple_id) + "/getepay/callback/" + token,
         "currency": "INR",
         "paymentMode": "ALL",
         "bankId": "",
@@ -1905,81 +1905,133 @@ def getepay_start():
         conn.execute("UPDATE pending_bookings SET status='failed' WHERE token=?", (token,))
         conn.commit()
         conn.close()
+        if request.form.get('ajax') == '1':
+            return {"error": "Could not start the payment. Please try again."}, 502
         return render_template('getepay_result.html', state='error', temple_id=temple_id), 502
 
     app.logger.info("Getepay payment created: %s amount=%s", order_no, payload['amount'])
+    if request.form.get('ajax') == '1':
+        return {"pay_url": pay_url, "token": token}
     return redirect(pay_url)
 
 
-@app.route('/getepay/return/<token>', methods=['GET', 'POST'])
-def getepay_return(token):
-    """Getepay sends the devotee back here with the result (encrypted with our key)."""
+@app.route('/getepay/status/<token>')
+def getepay_status(token):
+    """Polled by the booking page that stays open while the devotee pays in another tab or app."""
+    conn = get_conn()
+    row = conn.execute("SELECT status, receipt_no FROM pending_bookings WHERE token=? AND source='getepay'", (token,)).fetchone()
+    conn.close()
+    if not row:
+        return {"state": "missing"}, 404
+    if row['status'] == 'approved' and row['receipt_no']:
+        return {"state": "done", "url": url_for('receipt_view', receipt_no=row['receipt_no'])}
+    return {"state": row['status']}
+
+
+def _getepay_settle(token, raw, source_label):
+    """Shared by the browser return and the server-to-server callback.
+    Decrypts Getepay's reply and, if it says SUCCESS, creates the receipt exactly once.
+    Returns (state, receipt_no, temple_id); state is one of
+    'done', 'failed', 'review', 'pending', 'missing'."""
     conn = get_conn()
     row = conn.execute("SELECT * FROM pending_bookings WHERE token=? AND source='getepay'", (token,)).fetchone()
     if not row:
         conn.close()
-        return "Booking not found", 404
+        return 'missing', None, None
     cart = json.loads(row['cart_json'])
     temple_id = row['temple_id']
 
     if row['status'] == 'approved' and row['receipt_no']:
         conn.close()
-        return redirect(url_for('receipt_view', receipt_no=row['receipt_no']), code=303)
+        return 'done', row['receipt_no'], temple_id
 
-    raw = request.form.get('response') or request.args.get('response') or ''
-    if not raw and request.is_json:
-        raw = (request.get_json(silent=True) or {}).get('response', '')
     data = {}
     try:
         data = gp_parse(gp_decrypt(raw))
     except Exception as e:
-        app.logger.error("Getepay return could not be decrypted (token %s): %s", token, e)
+        app.logger.error("Getepay %s could not be decrypted (token %s): %s", source_label, token, e)
 
     status = str(data.get('paymentStatus', '')).strip().upper()
     txn_id = str(data.get('getepayTxnId') or data.get('merchantOrderNo') or data.get('txnId') or '')
-    # logged at WARNING so it is visible in the server log (no secrets in it)
     app.logger.warning(
-        "Getepay return token=%s status=%r order=%s mode=%r txnStatus=%r settlement=%r surcharge=%r "
+        "Getepay %s token=%s status=%r order=%s mode=%r txnStatus=%r settlement=%r surcharge=%r "
         "message=%r amount_field=%r",
-        token, status, data.get('merchantOrderNo'), data.get('paymentMode'), data.get('txnStatus'),
+        source_label, token, status, data.get('merchantOrderNo'), data.get('paymentMode'), data.get('txnStatus'),
         data.get('settlementStatus'), data.get('surcharge'),
         str(data.get('message', data.get('paymentMessage', '')))[:160], paid_amt_preview(data))
 
-    # If the reply carries an amount, it must equal what this booking costs.
     paid_amt = next((data[k] for k in ('txnAmount', 'amount', 'orderAmount', 'totalAmount') if k in data), None)
     amount_ok = True
     if paid_amt is not None:
         try:
-            # The gateway page may add its own fee (e.g. ₹20 -> ₹20.47 for net banking).
-            # Accept the booking amount plus a small fee, never less than the booking amount.
             _paid, _due = float(paid_amt), float(cart['total'])
             amount_ok = (_paid >= _due - 0.01) and (_paid <= _due * 1.10 + 5)
         except (TypeError, ValueError):
             amount_ok = False
 
     if status == 'SUCCESS' and amount_ok:
+        # claim the booking so the browser return and the callback can never both create a receipt
+        cur = conn.execute("UPDATE pending_bookings SET status='processing' WHERE token=? AND status IN ('pending','failed')", (token,))
+        conn.commit()
+        if cur.rowcount != 1:
+            row = conn.execute("SELECT * FROM pending_bookings WHERE token=?", (token,)).fetchone()
+            conn.close()
+            if row and row['status'] == 'approved' and row['receipt_no']:
+                return 'done', row['receipt_no'], temple_id
+            return 'pending', None, temple_id
         temple = conn.execute("SELECT * FROM temples WHERE id=?", (temple_id,)).fetchone()
         receipt_no, err = _create_receipt(
             conn, temple, cart, 'getepay', txn_id, 'paid', 1, None, 'getepay',
             now_ist().strftime("%d-%m-%Y %H:%M:%S"))
         if err:
+            conn.execute("UPDATE pending_bookings SET status='pending' WHERE token=?", (token,))
+            conn.commit()
             conn.close()
-            return err, 500
+            return 'pending', None, temple_id
         conn.execute("UPDATE pending_bookings SET status='approved', receipt_no=? WHERE token=?", (receipt_no, token))
         conn.commit()
         conn.close()
-        return redirect(url_for('receipt_view', receipt_no=receipt_no), code=303)
+        return 'done', receipt_no, temple_id
 
     if status == 'SUCCESS' and not amount_ok:
-        state = 'review'     # money moved but amount differs: keep for staff review
+        state = 'review'
     elif status in ('FAILED', 'FAILURE', 'CANCELLED', 'CANCELED', 'REJECTED', 'EXPIRED'):
         state = 'failed'
-        conn.execute("UPDATE pending_bookings SET status='failed' WHERE token=?", (token,))
+        conn.execute("UPDATE pending_bookings SET status='failed' WHERE token=? AND status='pending'", (token,))
         conn.commit()
     else:
-        state = 'pending'    # still processing or unknown: stays in the staff Pending list
+        state = 'pending'
     conn.close()
+    return state, None, temple_id
+
+
+@app.route('/getepay/return/<token>', methods=['GET', 'POST'])
+def getepay_return(token):
+    """Getepay sends the devotee back here with the result (encrypted with our key)."""
+    raw = request.form.get('response') or request.args.get('response') or ''
+    if not raw and request.is_json:
+        raw = (request.get_json(silent=True) or {}).get('response', '')
+    app.logger.warning("Getepay return hit token=%s has_response=%s", token, bool(raw))
+    state, receipt_no, temple_id = _getepay_settle(token, raw, 'return')
+    if state == 'missing':
+        return "Booking not found", 404
+    if state == 'done':
+        return redirect(url_for('receipt_view', receipt_no=receipt_no), code=303)
     return render_template('getepay_result.html', state=state, temple_id=temple_id)
+
+
+@app.route('/getepay/callback/<token>', methods=['GET', 'POST'])
+def getepay_callback_endpoint(token):
+    """Server-to-server notice from Getepay. Works even if the devotee never comes back
+    to the website (for example after paying in the Amazon Pay app)."""
+    raw = request.form.get('response') or request.args.get('response') or ''
+    if not raw and request.is_json:
+        raw = (request.get_json(silent=True) or {}).get('response', '')
+    if not raw:
+        raw = request.get_data(as_text=True) or ''
+    app.logger.warning("Getepay callback hit token=%s has_response=%s", token, bool(raw))
+    state, receipt_no, _t = _getepay_settle(token, raw.strip(), 'callback')
+    return {"status": state}, 200
 
 
 # ---------------- Pending payments (UPI waiting for staff confirmation) ----------------
